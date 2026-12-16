@@ -40,6 +40,7 @@ import com.tlowndes.vinylpi.net.PiState
 import com.tlowndes.vinylpi.net.SpunRecord
 import com.tlowndes.vinylpi.ui.SearchScreen
 import com.tlowndes.vinylpi.ui.ShelfScreen
+import com.tlowndes.vinylpi.ui.SettingsScreen
 import com.tlowndes.vinylpi.ui.StatsScreen
 import com.tlowndes.vinylpi.ui.theme.Accent
 import com.tlowndes.vinylpi.ui.theme.Base
@@ -50,7 +51,7 @@ import com.tlowndes.vinylpi.ui.theme.TextPrimary
 import com.tlowndes.vinylpi.ui.theme.VinylPiTheme
 import kotlinx.coroutines.launch
 
-private enum class Screen { Now, Find, Shelf, Stats }
+private enum class Screen { Now, Find, Shelf, Stats, Settings }
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -83,6 +84,7 @@ private fun VinylPiApp(vm: MainViewModel) {
         )
         screen == Screen.Shelf -> ShelfScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
         screen == Screen.Stats -> StatsScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
+        screen == Screen.Settings -> SettingsScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
         else -> NowPlayingScreen(
             base = base.orEmpty(),
             state = state,
@@ -91,6 +93,7 @@ private fun VinylPiApp(vm: MainViewModel) {
             onFind = { screen = Screen.Find },
             onShelf = { screen = Screen.Shelf },
             onStats = { screen = Screen.Stats },
+            onSettings = { screen = Screen.Settings },
         )
     }
 }
@@ -129,6 +132,7 @@ private fun NowPlayingScreen(
     onFind: () -> Unit,
     onShelf: () -> Unit,
     onStats: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
@@ -171,6 +175,7 @@ private fun NowPlayingScreen(
             Button(onClick = onFind) { Text("New record") }
             Button(onClick = onShelf) { Text("Shelf") }
             Button(onClick = onStats) { Text("Stats") }
+            Button(onClick = onSettings) { Text("Settings") }
             Button(
                 onClick = {
                     listening = true
