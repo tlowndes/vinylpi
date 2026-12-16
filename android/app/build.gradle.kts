@@ -17,9 +17,25 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release signing comes from environment variables (set from GitHub secrets in CI).
+    // Without them, the release APK is built unsigned.
+    signingConfigs {
+        create("release") {
+            System.getenv("KEYSTORE_PATH")?.let { path ->
+                storeFile = file(path)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (System.getenv("KEYSTORE_PATH") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
