@@ -55,10 +55,7 @@ fun SettingsScreen(base: String, onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Base).padding(20.dp).verticalScroll(rememberScrollState()),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SleeveButton(onClick = onBack) { Text("Back") }
-            Text("Settings", color = TextPrimary)
-        }
+        SleeveBackBar("Settings", onBack)
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(value = discogs, onValueChange = { discogs = it }, label = { Text("Discogs token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
