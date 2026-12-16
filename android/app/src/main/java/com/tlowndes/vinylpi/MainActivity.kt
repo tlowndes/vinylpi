@@ -17,8 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
+import com.tlowndes.vinylpi.ui.SleeveButton
+import com.tlowndes.vinylpi.ui.SleevePanel
+import com.tlowndes.vinylpi.ui.Kicker
+import com.tlowndes.vinylpi.ui.SleeveTopBar
+import com.tlowndes.vinylpi.ui.CoverBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -115,11 +119,11 @@ private fun ConnectScreen(message: String, onRetry: () -> Unit, onAddress: (Stri
             singleLine = true,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { onAddress(address) }, enabled = address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        SleeveButton(onClick = { onAddress(address) }, enabled = address.isNotBlank(), primary = true, modifier = Modifier.fillMaxWidth()) {
             Text("Connect")
         }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Look again") }
+        SleeveButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Look again") }
     }
 }
 
@@ -140,43 +144,47 @@ private fun NowPlayingScreen(
     val now: SpunRecord? = state.now
 
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
-        Text("VINYL PI", color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
+        SleeveTopBar("Vinyl Pi", action = {
+            Kicker(if (playing) "● live" else "○ stopped")
+        })
         if (now == null) {
             Text("Nothing on the platter yet", color = TextMute)
+            Spacer(Modifier.height(12.dp))
         } else {
-            AsyncImage(
-                model = coverUrl(base, now.cover),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(200.dp).clip(RoundedCornerShape(14.dp)).background(Surface),
-            )
+            CoverBox(modifier = Modifier.size(220.dp).align(Alignment.CenterHorizontally)) {
+                val url = coverUrl(base, now.cover)
+                if (url != null) {
+                    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(now.title, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(now.artist, color = TextMute, fontSize = 15.sp)
+            Kicker("Side ${now.side ?: "A"}", modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(12.dp))
-            Text(now.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Text(now.artist, color = TextMute)
-            Text("Side ${now.side ?: "A"}", color = Accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-            Spacer(Modifier.height(12.dp))
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                items(now.tracks) { track ->
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(track.number, color = TextDim, fontFamily = FontFamily.Monospace)
-                        Text(track.title, color = TextPrimary, modifier = Modifier.weight(1f))
-                        Text(track.length, color = TextDim, fontFamily = FontFamily.Monospace)
+            SleevePanel(modifier = Modifier.weight(1f)) {
+                LazyColumn {
+                    items(now.tracks) { track ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(track.number, color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                            Text(track.title, color = TextPrimary, modifier = Modifier.weight(1f))
+                            Text(track.length, color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        }
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
         }
         if (note.isNotEmpty()) {
             Text(note, color = TextMute)
             Spacer(Modifier.height(8.dp))
         }
+        SleeveButton(onClick = onToggle, primary = true, modifier = Modifier.fillMaxWidth()) {
+            Text(if (playing) "Pause" else "Play")
+        }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onToggle) { Text(if (playing) "Pause" else "Play") }
-            Button(onClick = onFind) { Text("New record") }
-            Button(onClick = onShelf) { Text("Shelf") }
-            Button(onClick = onStats) { Text("Stats") }
-            Button(onClick = onSettings) { Text("Settings") }
-            Button(
+            SleeveButton(
                 onClick = {
                     listening = true
                     scope.launch {
@@ -189,7 +197,15 @@ private fun NowPlayingScreen(
                     }
                 },
                 enabled = !listening,
+                modifier = Modifier.weight(1f),
             ) { Text(if (listening) "Listening…" else "What's this?") }
+            SleeveButton(onClick = onFind, modifier = Modifier.weight(1f)) { Text("New record") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SleeveButton(onClick = onShelf, modifier = Modifier.weight(1f)) { Text("Shelf") }
+            SleeveButton(onClick = onStats, modifier = Modifier.weight(1f)) { Text("Stats") }
+            SleeveButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Text("Settings") }
         }
     }
 }

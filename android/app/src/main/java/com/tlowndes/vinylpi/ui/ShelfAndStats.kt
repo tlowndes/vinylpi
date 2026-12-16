@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +45,7 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
     }
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onBack) { Text("Back") }
+            SleeveButton(onClick = onBack) { Text("Back") }
             Text("Shelf", color = TextPrimary)
         }
         Spacer(Modifier.height(12.dp))
@@ -78,10 +77,10 @@ fun StatsScreen(base: String, onBack: () -> Unit) {
     }
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onBack) { Text("Back") }
-            Button(onClick = { days = 7 }) { Text("7 days") }
-            Button(onClick = { days = 30 }) { Text("30 days") }
-            Button(onClick = { days = 0 }) { Text("All") }
+            SleeveButton(onClick = onBack) { Text("Back") }
+            SleeveButton(onClick = { days = 7 }) { Text("7 days") }
+            SleeveButton(onClick = { days = 30 }) { Text("30 days") }
+            SleeveButton(onClick = { days = 0 }) { Text("All") }
         }
         Spacer(Modifier.height(12.dp))
         if (error.isNotEmpty()) Text(error, color = TextMute)

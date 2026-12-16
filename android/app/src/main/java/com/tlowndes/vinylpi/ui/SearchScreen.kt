@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +72,7 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onBack) { Text("Back") }
+            SleeveButton(onClick = onBack) { Text("Back") }
             Text("New record", color = TextPrimary)
         }
         Spacer(Modifier.height(12.dp))
@@ -86,10 +85,10 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { run { hits = Api.search(base, query); message = "" } }, enabled = query.isNotBlank()) {
+            SleeveButton(onClick = { run { hits = Api.search(base, query); message = "" } }, enabled = query.isNotBlank(), primary = true) {
                 Text("Search")
             }
-            Button(onClick = {
+            SleeveButton(onClick = {
                 GmsBarcodeScanning.getClient(context).startScan()
                     .addOnSuccessListener { code ->
                         val raw = code.rawValue
@@ -103,7 +102,7 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
                     }
                     .addOnFailureListener { message = "Barcode scan failed: ${it.message}" }
             }) { Text("Barcode") }
-            Button(onClick = {
+            SleeveButton(onClick = {
                 val file = File(context.cacheDir, "sleeve.jpg")
                 pendingPhoto = file
                 takePhoto.launch(photoUri(context, file))

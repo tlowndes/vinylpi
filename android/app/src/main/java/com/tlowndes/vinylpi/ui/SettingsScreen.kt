@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +56,7 @@ fun SettingsScreen(base: String, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().background(Base).padding(20.dp).verticalScroll(rememberScrollState()),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onBack) { Text("Back") }
+            SleeveButton(onClick = onBack) { Text("Back") }
             Text("Settings", color = TextPrimary)
         }
         Spacer(Modifier.height(16.dp))
@@ -68,7 +67,7 @@ fun SettingsScreen(base: String, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(value = anthropic, onValueChange = { anthropic = it }, label = { Text("Anthropic key (cover scan)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Button(
+        SleeveButton(
             onClick = {
                 val values = buildMap {
                     if (discogs.isNotBlank()) put("discogs_token", discogs.trim())
@@ -82,17 +81,18 @@ fun SettingsScreen(base: String, onBack: () -> Unit) {
                 }
             },
             enabled = discogs.isNotBlank() || audd.isNotBlank() || anthropic.isNotBlank(),
+            primary = true,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Save keys") }
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { run { message = PiAdmin.restartStream(base) } }) { Text("Restart stream") }
-            Button(onClick = { run { message = PiAdmin.checkForUpdate(base) } }) { Text("Check updates") }
-            Button(onClick = { run { message = PiAdmin.updateNow(base) } }) { Text("Update now") }
+            SleeveButton(onClick = { run { message = PiAdmin.restartStream(base) } }) { Text("Restart stream") }
+            SleeveButton(onClick = { run { message = PiAdmin.checkForUpdate(base) } }) { Text("Check updates") }
+            SleeveButton(onClick = { run { message = PiAdmin.updateNow(base) } }) { Text("Update now") }
         }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { run { report = PiAdmin.diagnostics(base) } }, modifier = Modifier.fillMaxWidth()) {
+        SleeveButton(onClick = { run { report = PiAdmin.diagnostics(base) } }, modifier = Modifier.fillMaxWidth()) {
             Text("Get a report")
         }
 
