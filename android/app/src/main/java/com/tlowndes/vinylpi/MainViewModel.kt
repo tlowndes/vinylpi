@@ -7,12 +7,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.tlowndes.vinylpi.net.Discovery
 import com.tlowndes.vinylpi.net.Net
 import com.tlowndes.vinylpi.net.PiState
+import com.tlowndes.vinylpi.net.SpunRecord
 import com.tlowndes.vinylpi.player.PlaybackService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,11 +131,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val url = streamUrl() ?: return
-        if (c.currentMediaItem?.localConfiguration?.uri.toString() != url) {
-            c.setMediaItem(MediaItem.fromUri(url))
-        }
+        // Set the item (with title, artist and cover) whenever playback starts, so the lock screen shows what's on.
+        // The metadata only updates when playback starts, so a new record mid-song shows after the next play.
+        c.setMediaItem(liveItem(url))
         c.prepare()
         c.play()
+    }
+
+    private fun liveItem(url: String): MediaItem {
+        val now = _state.value.now
+        val meta = MediaMetadata.Builder()
+            .setTitle(now?.title?.takeIf { it.isNotBlank() } ?: "Vinyl Pi")
+            .setArtist(now?.artist)
+            .setArtworkUri(coverUri(now))
+            .build()
+        return MediaItem.Builder().setUri(url).setMediaMetadata(meta).build()
+    }
+
+    private fun coverUri(now: SpunRecord?): Uri? {
+        val cover = now?.cover?.takeIf { it.isNotBlank() } ?: return null
+        if (cover.startsWith("http")) return Uri.parse(cover)
+        val base = _base.value ?: return null
+        return Uri.parse(base + cover)
     }
 
     override fun onCleared() {

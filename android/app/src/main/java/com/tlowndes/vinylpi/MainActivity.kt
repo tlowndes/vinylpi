@@ -1,13 +1,26 @@
 package com.tlowndes.vinylpi
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,8 +74,17 @@ private enum class Screen { Now, Find, Shelf, Stats, Settings }
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    // Android 13+ needs this for the media notification, which is what the lock screen shows.
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             VinylPiTheme {
                 VinylPiApp(vm)
@@ -80,6 +102,7 @@ private fun VinylPiApp(vm: MainViewModel) {
     val playing by vm.playing.collectAsState()
     var screen by remember { mutableStateOf(Screen.Now) }
 
+    Box(modifier = Modifier.fillMaxSize().background(Base).windowInsetsPadding(WindowInsets.safeDrawing)) {
     when {
         !connected -> ConnectScreen(message = message, onRetry = { vm.connect() }, onAddress = { vm.setBase(it) })
         screen == Screen.Find -> SearchScreen(
@@ -100,6 +123,7 @@ private fun VinylPiApp(vm: MainViewModel) {
             onStats = { screen = Screen.Stats },
             onSettings = { screen = Screen.Settings },
         )
+    }
     }
 }
 
@@ -144,47 +168,60 @@ private fun NowPlayingScreen(
     var listening by remember { mutableStateOf(false) }
     val now: SpunRecord? = state.now
 
-    Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
-        SleeveTopBar("Vinyl Pi", action = {
-            Kicker(if (playing) "● live" else "○ stopped")
-        })
+    Column(modifier = Modifier.fillMaxSize().background(Base).padding(horizontal = 20.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Kicker(if (playing) "Vinyl Pi · live" else "Vinyl Pi · stopped", modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier.size(56.dp).clickable(onClick = onSettings),
+                contentAlignment = Alignment.Center,
+            ) { Text("⚙", color = TextMute, fontSize = 22.sp) }
+        }
         if (now == null) {
-            Text("Nothing on the platter yet", color = TextMute)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("Nothing on the platter yet", color = TextMute, fontSize = 16.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("Tap New record to add one.", color = TextDim, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
         } else {
-            CoverBox(modifier = Modifier.size(220.dp).align(Alignment.CenterHorizontally)) {
+            CoverBox(modifier = Modifier.fillMaxWidth(0.7f).aspectRatio(1f).align(Alignment.CenterHorizontally)) {
                 val url = coverUrl(base, now.cover)
                 if (url != null) {
                     AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text(now.title, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(now.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(now.artist, color = TextMute, fontSize = 15.sp)
             Kicker("Side ${now.side ?: "A"}", modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(12.dp))
             SleevePanel(modifier = Modifier.weight(1f)) {
                 LazyColumn {
                     items(now.tracks) { track ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(track.number, color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                            Text(track.title, color = TextPrimary, modifier = Modifier.weight(1f))
+                            Text(track.title, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Text(track.length, color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
         if (note.isNotEmpty()) {
-            Text(note, color = TextMute)
             Spacer(Modifier.height(8.dp))
+            Text(note, color = TextMute, fontSize = 14.sp)
         }
-        SleeveButton(onClick = onToggle, primary = true, modifier = Modifier.fillMaxWidth()) {
-            Text(if (playing) "Pause" else "Play")
+        Spacer(Modifier.height(12.dp))
+        // Thumb zone: the main action sits at the bottom, where a thumb reaches.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SleeveButton(onClick = onShelf, modifier = Modifier.weight(1f)) { Text("Shelf") }
+            SleeveButton(onClick = onToggle, primary = true, modifier = Modifier.weight(1.6f)) {
+                Text(if (playing) "Pause" else "▶  Play", fontWeight = FontWeight.SemiBold)
+            }
+            SleeveButton(onClick = onStats, modifier = Modifier.weight(1f)) { Text("Stats") }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SleeveButton(onClick = onFind, modifier = Modifier.weight(1f)) { Text("New record") }
             SleeveButton(
                 onClick = {
                     listening = true
@@ -200,14 +237,8 @@ private fun NowPlayingScreen(
                 enabled = !listening,
                 modifier = Modifier.weight(1f),
             ) { Text(if (listening) "Listening…" else "What's this?") }
-            SleeveButton(onClick = onFind, modifier = Modifier.weight(1f)) { Text("New record") }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SleeveButton(onClick = onShelf, modifier = Modifier.weight(1f)) { Text("Shelf") }
-            SleeveButton(onClick = onStats, modifier = Modifier.weight(1f)) { Text("Stats") }
-            SleeveButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Text("Settings") }
-        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

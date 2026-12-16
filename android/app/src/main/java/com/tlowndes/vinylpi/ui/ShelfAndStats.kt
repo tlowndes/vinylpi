@@ -44,10 +44,7 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
         }
     }
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SleeveButton(onClick = onBack) { Text("Back") }
-            Text("Shelf", color = TextPrimary)
-        }
+        SleeveBackBar("Shelf", onBack)
         Spacer(Modifier.height(12.dp))
         if (error.isNotEmpty()) Text(error, color = TextMute)
         LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -76,11 +73,11 @@ fun StatsScreen(base: String, onBack: () -> Unit) {
         }
     }
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
+        SleeveBackBar("Stats", onBack)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SleeveButton(onClick = onBack) { Text("Back") }
-            SleeveButton(onClick = { days = 7 }) { Text("7 days") }
-            SleeveButton(onClick = { days = 30 }) { Text("30 days") }
-            SleeveButton(onClick = { days = 0 }) { Text("All") }
+            SleeveButton(onClick = { days = 7 }, modifier = Modifier.weight(1f)) { Text("7 days") }
+            SleeveButton(onClick = { days = 30 }, modifier = Modifier.weight(1f)) { Text("30 days") }
+            SleeveButton(onClick = { days = 0 }, modifier = Modifier.weight(1f)) { Text("All") }
         }
         Spacer(Modifier.height(12.dp))
         if (error.isNotEmpty()) Text(error, color = TextMute)

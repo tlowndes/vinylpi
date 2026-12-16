@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +28,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.tlowndes.vinylpi.net.Api
@@ -38,7 +47,7 @@ import com.tlowndes.vinylpi.ui.theme.TextPrimary
 import java.io.File
 import kotlinx.coroutines.launch
 
-// Find a record: type it, scan its barcode, or photograph the sleeve. Picking one puts it on the platter.
+// New record: type it, scan the barcode, or photograph the sleeve. Picking one puts it on the platter.
 @Composable
 fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -46,15 +55,30 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
     var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var pendingPhoto by remember { mutableStateOf<File?>(null) }
 
     fun run(block: suspend () -> Unit) {
+        busy = true
         scope.launch {
             try {
                 block()
             } catch (e: Exception) {
                 message = e.message ?: "Something went wrong"
+            } finally {
+                busy = false
             }
+        }
+    }
+
+    fun doSearch() {
+        if (query.isBlank()) {
+            message = "Type an artist or album first."
+            return
+        }
+        run {
+            hits = Api.search(base, query)
+            message = if (hits.isEmpty()) "No matches. Try fewer words." else ""
         }
     }
 
@@ -70,61 +94,96 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SleeveButton(onClick = onBack) { Text("Back") }
-            Text("New record", color = TextPrimary)
-        }
-        Spacer(Modifier.height(12.dp))
+    fun scanBarcode() {
+        GmsBarcodeScanning.getClient(context).startScan()
+            .addOnSuccessListener { code ->
+                val raw = code.rawValue
+                if (raw != null) run {
+                    val ids = Api.barcode(base, raw)
+                    if (ids.isEmpty()) {
+                        message = "No record with that barcode."
+                    } else {
+                        Api.setNow(base, ids)
+                        onDone()
+                    }
+                }
+            }
+            .addOnFailureListener { message = "Barcode scan failed: ${it.message}" }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Base).padding(horizontal = 16.dp).imePadding(),
+    ) {
+        SleeveBackBar("New record", onBack)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text("Artist or album") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { doSearch() }),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
+        SleeveButton(onClick = { doSearch() }, primary = true, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Searching…" else "Search")
+        }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SleeveButton(onClick = { run { hits = Api.search(base, query); message = "" } }, enabled = query.isNotBlank(), primary = true) {
-                Text("Search")
-            }
-            SleeveButton(onClick = {
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { code ->
-                        val raw = code.rawValue
-                        if (raw != null) run {
-                            val ids = Api.barcode(base, raw)
-                            if (ids.isEmpty()) message = "No record with that barcode." else {
-                                Api.setNow(base, ids)
-                                onDone()
-                            }
-                        }
-                    }
-                    .addOnFailureListener { message = "Barcode scan failed: ${it.message}" }
-            }) { Text("Barcode") }
-            SleeveButton(onClick = {
-                val file = File(context.cacheDir, "sleeve.jpg")
-                pendingPhoto = file
-                takePhoto.launch(photoUri(context, file))
-            }) { Text("Cover") }
+            SleeveButton(onClick = { scanBarcode() }, modifier = Modifier.weight(1f)) { Text("Barcode") }
+            SleeveButton(
+                onClick = {
+                    val file = File(context.cacheDir, "sleeve.jpg")
+                    pendingPhoto = file
+                    takePhoto.launch(photoUri(context, file))
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Sleeve photo") }
         }
         if (message.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(message, color = TextMute)
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = TextMute, fontSize = 14.sp)
         }
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(hits) { hit ->
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable {
-                    run {
-                        val fields = hit.release_group?.let { mapOf("release_group" to it) }
-                            ?: mapOf("title" to hit.title, "artist" to hit.artist)
-                        Api.setNow(base, fields)
-                        onDone()
+        if (hits.isEmpty()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Find a record", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Type an artist or album, or scan the barcode on the back of the sleeve.",
+                    color = TextDim,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(hits) { hit ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 64.dp)
+                            .clickable {
+                                run {
+                                    val fields = hit.release_group?.let { mapOf("release_group" to it) }
+                                        ?: mapOf("title" to hit.title, "artist" to hit.artist)
+                                    Api.setNow(base, fields)
+                                    onDone()
+                                }
+                            }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(hit.title, color = TextPrimary, fontSize = 16.sp)
+                        Text(
+                            "${hit.artist}${if (hit.year.isNotEmpty()) " · ${hit.year}" else ""}",
+                            color = TextDim,
+                            fontSize = 14.sp,
+                        )
                     }
-                }) {
-                    Text(hit.title, color = TextPrimary)
-                    Text("${hit.artist}${if (hit.year.isNotEmpty()) " · ${hit.year}" else ""}", color = TextDim)
                 }
             }
         }

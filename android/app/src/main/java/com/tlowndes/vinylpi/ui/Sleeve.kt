@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,7 @@ fun SleeveButton(
     val alpha = if (enabled) 1f else 0.4f
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(56.dp)
             .clip(shape)
             .background(fill.copy(alpha = alpha))
             .then(if (primary) Modifier else Modifier.border(BorderStroke(1.dp, Line), shape))
@@ -111,5 +112,20 @@ fun CoverBox(modifier: Modifier = Modifier, content: @Composable (() -> Unit)? =
         contentAlignment = Alignment.Center,
     ) {
         content?.invoke()
+    }
+}
+
+// Top bar for a screen: a 56 dp back target, and the title on the same line.
+@Composable
+fun SleeveBackBar(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(56.dp).clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) { Text("←", color = TextPrimary, fontSize = 22.sp) }
+        Text(title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
     }
 }
