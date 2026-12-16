@@ -3,6 +3,7 @@ package com.tlowndes.vinylpi.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -13,7 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberCoroutineScope
+import com.tlowndes.vinylpi.net.SpunRecord
+import com.tlowndes.vinylpi.ui.theme.Accent
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tlowndes.vinylpi.net.Api
 import com.tlowndes.vinylpi.net.ApiError
 import com.tlowndes.vinylpi.net.ShelfApi
 import com.tlowndes.vinylpi.net.ShelfItem
@@ -46,11 +53,20 @@ private sealed class ShelfRow {
 }
 
 @Composable
-fun ShelfScreen(base: String, onBack: () -> Unit) {
+fun ShelfScreen(
+    base: String,
+    nowRecord: SpunRecord?,
+    onBack: () -> Unit,
+    onPlayed: () -> Unit,
+    onFind: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var order by remember { mutableStateOf(ShelfOrder.Artist) }
     var hues by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var query by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
 
     LaunchedEffect(base) {
         try {
@@ -80,10 +96,15 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
         }
     }
 
-    val rows = remember(sorted, order) {
+    val matching = remember(sorted, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) sorted else sorted.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
+    }
+
+    val rows = remember(matching, order) {
         buildList {
             var last: String? = null
-            for (item in sorted) {
+            for (item in matching) {
                 val group = groupOf(item, order)
                 if (group != null && group != last) {
                     add(ShelfRow.Header(group))
@@ -96,6 +117,16 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(horizontal = 16.dp)) {
         SleeveBackBar("Shelf", onBack)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search your shelf") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        SleeveButton(onClick = onFind, modifier = Modifier.fillMaxWidth()) { Text("+ New record") }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ShelfOrder.values().forEach { option ->
                 SleeveButton(
@@ -105,9 +136,16 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
                 ) { Text(option.label, fontSize = 13.sp) }
             }
         }
+        if (message.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = TextMute, fontSize = 14.sp)
+        }
         if (error.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Text(error, color = TextMute)
+        } else if (items.isNotEmpty() && matching.isEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text("No records match \"$query\".", color = TextMute, fontSize = 14.sp)
         } else if (items.isEmpty()) {
             Spacer(Modifier.height(24.dp))
             Text("Your shelf is empty", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -119,7 +157,22 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
             items(rows) { row ->
                 when (row) {
                     is ShelfRow.Header -> Kicker(row.label, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                    is ShelfRow.Entry -> ShelfEntry(base, row.item)
+                    is ShelfRow.Entry -> ShelfEntry(
+                        base = base,
+                        item = row.item,
+                        playing = nowRecord != null && nowRecord.title == row.item.title && nowRecord.artist == row.item.artist,
+                        onPlay = {
+                            val id = row.item.id ?: return@ShelfEntry
+                            scope.launch {
+                                try {
+                                    Api.setNow(base, mapOf("collection_id" to id))
+                                    onPlayed()
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Couldn't play that one"
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -127,9 +180,13 @@ fun ShelfScreen(base: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ShelfEntry(base: String, item: ShelfItem) {
+private fun ShelfEntry(base: String, item: ShelfItem, playing: Boolean, onPlay: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onPlay)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -138,8 +195,8 @@ private fun ShelfEntry(base: String, item: ShelfItem) {
             if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(item.title, color = TextPrimary, fontSize = 16.sp, maxLines = 1)
-            Text(item.artist, color = TextDim, fontSize = 14.sp, maxLines = 1)
+            Text(item.title, color = if (playing) Accent else TextPrimary, fontSize = 16.sp, maxLines = 1, fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal)
+            Text(if (playing) "Playing now · ${item.artist}" else item.artist, color = if (playing) Accent else TextDim, fontSize = 14.sp, maxLines = 1)
         }
     }
 }

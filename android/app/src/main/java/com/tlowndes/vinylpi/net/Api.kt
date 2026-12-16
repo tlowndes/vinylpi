@@ -46,6 +46,14 @@ object Api {
         post("$base/api/now", payload.toString().toRequestBody(jsonType))
     }
 
+    // Adds a record you own to the shelf without playing it. Same fields as setNow.
+    suspend fun addToShelf(base: String, fields: Map<String, String>) {
+        withContext(Dispatchers.IO) {
+            val payload = buildJsonObject { fields.forEach { (k, v) -> put(k, v) } }
+            post("$base/api/collection", payload.toString().toRequestBody(jsonType))
+        }
+    }
+
     // Barcode lookup. Returns the record's ids so setNow can load it fully.
     suspend fun barcode(base: String, code: String): Map<String, String> = withContext(Dispatchers.IO) {
         val body = get("$base/api/barcode/$code")

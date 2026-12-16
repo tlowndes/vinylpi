@@ -110,7 +110,13 @@ private fun VinylPiApp(vm: MainViewModel) {
             onDone = { screen = Screen.Now },
             onBack = { screen = Screen.Now },
         )
-        screen == Screen.Shelf -> ShelfScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
+        screen == Screen.Shelf -> ShelfScreen(
+            base = base.orEmpty(),
+            nowRecord = state.now,
+            onBack = { screen = Screen.Now },
+            onPlayed = { screen = Screen.Now },
+            onFind = { screen = Screen.Find },
+        )
         screen == Screen.Stats -> StatsScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
         screen == Screen.Settings -> SettingsScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
         else -> NowPlayingScreen(

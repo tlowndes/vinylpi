@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ import androidx.core.content.FileProvider
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.tlowndes.vinylpi.net.Api
 import com.tlowndes.vinylpi.net.SearchHit
+import com.tlowndes.vinylpi.ui.theme.Accent
 import com.tlowndes.vinylpi.ui.theme.Base
 import com.tlowndes.vinylpi.ui.theme.TextDim
 import com.tlowndes.vinylpi.ui.theme.TextMute
@@ -140,6 +144,13 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
                 modifier = Modifier.weight(1f),
             ) { Text("Sleeve photo") }
         }
+        if (busy) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Accent)
+                Text("Searching MusicBrainz…", color = TextMute, fontSize = 14.sp)
+            }
+        }
         if (message.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Text(message, color = TextMute, fontSize = 14.sp)
@@ -163,26 +174,41 @@ fun SearchScreen(base: String, onDone: () -> Unit, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(hits) { hit ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .clickable {
-                                run {
-                                    val fields = hit.release_group?.let { mapOf("release_group" to it) }
-                                        ?: mapOf("title" to hit.title, "artist" to hit.artist)
-                                    Api.setNow(base, fields)
-                                    onDone()
-                                }
-                            }
-                            .padding(vertical = 10.dp),
+                    val fields = hit.release_group?.let { mapOf("release_group" to it) }
+                        ?: mapOf("title" to hit.title, "artist" to hit.artist)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(hit.title, color = TextPrimary, fontSize = 16.sp)
-                        Text(
-                            "${hit.artist}${if (hit.year.isNotEmpty()) " · ${hit.year}" else ""}",
-                            color = TextDim,
-                            fontSize = 14.sp,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    run {
+                                        Api.setNow(base, fields)
+                                        onDone()
+                                    }
+                                }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Text(hit.title, color = TextPrimary, fontSize = 16.sp, maxLines = 1)
+                            Text(
+                                "${hit.artist}${if (hit.year.isNotEmpty()) " · ${hit.year}" else ""}",
+                                color = TextDim,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        SleeveButton(
+                            onClick = {
+                                run {
+                                    Api.addToShelf(base, fields)
+                                    message = "Added ${hit.title} to your shelf."
+                                }
+                            },
+                            modifier = Modifier.width(104.dp),
+                        ) { Text("+ Shelf", fontSize = 13.sp) }
                     }
                 }
             }
