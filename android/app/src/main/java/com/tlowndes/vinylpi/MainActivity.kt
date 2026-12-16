@@ -39,6 +39,8 @@ import com.tlowndes.vinylpi.net.Api
 import com.tlowndes.vinylpi.net.PiState
 import com.tlowndes.vinylpi.net.SpunRecord
 import com.tlowndes.vinylpi.ui.SearchScreen
+import com.tlowndes.vinylpi.ui.ShelfScreen
+import com.tlowndes.vinylpi.ui.StatsScreen
 import com.tlowndes.vinylpi.ui.theme.Accent
 import com.tlowndes.vinylpi.ui.theme.Base
 import com.tlowndes.vinylpi.ui.theme.Surface
@@ -47,6 +49,8 @@ import com.tlowndes.vinylpi.ui.theme.TextMute
 import com.tlowndes.vinylpi.ui.theme.TextPrimary
 import com.tlowndes.vinylpi.ui.theme.VinylPiTheme
 import kotlinx.coroutines.launch
+
+private enum class Screen { Now, Find, Shelf, Stats }
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -68,21 +72,25 @@ private fun VinylPiApp(vm: MainViewModel) {
     val base by vm.base.collectAsState()
     val state by vm.state.collectAsState()
     val playing by vm.playing.collectAsState()
-    var searching by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf(Screen.Now) }
 
     when {
         !connected -> ConnectScreen(message = message, onRetry = { vm.connect() }, onAddress = { vm.setBase(it) })
-        searching -> SearchScreen(
+        screen == Screen.Find -> SearchScreen(
             base = base.orEmpty(),
-            onDone = { searching = false },
-            onBack = { searching = false },
+            onDone = { screen = Screen.Now },
+            onBack = { screen = Screen.Now },
         )
+        screen == Screen.Shelf -> ShelfScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
+        screen == Screen.Stats -> StatsScreen(base = base.orEmpty(), onBack = { screen = Screen.Now })
         else -> NowPlayingScreen(
             base = base.orEmpty(),
             state = state,
             playing = playing,
             onToggle = { vm.togglePlay() },
-            onFind = { searching = true },
+            onFind = { screen = Screen.Find },
+            onShelf = { screen = Screen.Shelf },
+            onStats = { screen = Screen.Stats },
         )
     }
 }
@@ -119,6 +127,8 @@ private fun NowPlayingScreen(
     playing: Boolean,
     onToggle: () -> Unit,
     onFind: () -> Unit,
+    onShelf: () -> Unit,
+    onStats: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
@@ -159,6 +169,8 @@ private fun NowPlayingScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onToggle) { Text(if (playing) "Pause" else "Play") }
             Button(onClick = onFind) { Text("New record") }
+            Button(onClick = onShelf) { Text("Shelf") }
+            Button(onClick = onStats) { Text("Stats") }
             Button(
                 onClick = {
                     listening = true
