@@ -17,14 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.10.2"
-          build-root-directory: android
+      # The GitHub Ubuntu runner ships the Android SDK (ANDROID_HOME) with licences already accepted.
       - name: Build debug APK
         working-directory: android
-        run: gradle :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: vinylpi-debug-apk
