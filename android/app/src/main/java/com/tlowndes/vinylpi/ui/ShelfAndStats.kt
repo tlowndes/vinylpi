@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tlowndes.vinylpi.net.ApiError
@@ -31,31 +38,132 @@ import com.tlowndes.vinylpi.ui.theme.TextDim
 import com.tlowndes.vinylpi.ui.theme.TextMute
 import com.tlowndes.vinylpi.ui.theme.TextPrimary
 
-// Your shelf: the records you own, filed by artist (surname first, "The" dropped).
+// Your shelf: the records you own, in the order you choose. Same four orders as the web shelf.
+enum class ShelfOrder(val label: String) { Artist("Artist"), Genre("Genre"), Colour("Colour"), Year("Year") }
+
+private sealed class ShelfRow {
+    data class Header(val label: String) : ShelfRow()
+    data class Entry(val item: ShelfItem) : ShelfRow()
+}
+
 @Composable
 fun ShelfScreen(base: String, onBack: () -> Unit) {
     var items by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var error by remember { mutableStateOf("") }
+    var order by remember { mutableStateOf(ShelfOrder.Artist) }
+    var hues by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+
     LaunchedEffect(base) {
         try {
-            items = ShelfApi.shelf(base).sortedBy { filing(it.artist) }
+            items = ShelfApi.shelf(base)
         } catch (e: ApiError) {
             error = e.message ?: "Couldn't load the shelf"
         }
     }
-    Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
+
+    // Colour order needs each cover's hue, measured once per cover.
+    LaunchedEffect(order, items) {
+        if (order != ShelfOrder.Colour) return@LaunchedEffect
+        val found = hues.toMutableMap()
+        for (item in items) {
+            val url = shelfCoverUrl(base, item.cover) ?: continue
+            if (!found.containsKey(url)) found[url] = ShelfApi.hue(url)
+        }
+        hues = found
+    }
+
+    val sorted = remember(items, order, hues) {
+        when (order) {
+            ShelfOrder.Artist -> items.sortedBy { filing(it.artist) }
+            ShelfOrder.Genre -> items.sortedWith(compareBy<ShelfItem>({ it.section ?: "Other" }, { filing(it.artist) }))
+            ShelfOrder.Year -> items.sortedWith(compareBy<ShelfItem>({ it.year ?: "" }, { filing(it.artist) }))
+            ShelfOrder.Colour -> items.sortedWith(compareBy<ShelfItem>({ colourRank(hues[shelfCoverUrl(base, it.cover)]) }, { filing(it.artist) }))
+        }
+    }
+
+    val rows = remember(sorted, order) {
+        buildList {
+            var last: String? = null
+            for (item in sorted) {
+                val group = groupOf(item, order)
+                if (group != null && group != last) {
+                    add(ShelfRow.Header(group))
+                    last = group
+                }
+                add(ShelfRow.Entry(item))
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(Base).padding(horizontal = 16.dp)) {
         SleeveBackBar("Shelf", onBack)
-        Spacer(Modifier.height(12.dp))
-        if (error.isNotEmpty()) Text(error, color = TextMute)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ShelfOrder.values().forEach { option ->
+                SleeveButton(
+                    onClick = { order = option },
+                    primary = option == order,
+                    modifier = Modifier.weight(1f),
+                ) { Text(option.label, fontSize = 13.sp) }
+            }
+        }
+        if (error.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, color = TextMute)
+        } else if (items.isEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text("Your shelf is empty", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("Records you play land here. Add ones you own from New record.", color = TextDim, fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(8.dp))
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(items) { item ->
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Text(item.title, color = TextPrimary)
-                    Text(item.artist, color = TextDim)
+            items(rows) { row ->
+                when (row) {
+                    is ShelfRow.Header -> Kicker(row.label, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                    is ShelfRow.Entry -> ShelfEntry(base, row.item)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ShelfEntry(base: String, item: ShelfItem) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverBox(modifier = Modifier.size(48.dp)) {
+            val url = shelfCoverUrl(base, item.cover)
+            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(item.title, color = TextPrimary, fontSize = 16.sp, maxLines = 1)
+            Text(item.artist, color = TextDim, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+// Group label for each order; colour order has no headers (it's a rainbow).
+private fun groupOf(item: ShelfItem, order: ShelfOrder): String? = when (order) {
+    ShelfOrder.Artist -> filing(item.artist).firstOrNull()?.uppercase() ?: "#"
+    ShelfOrder.Genre -> item.section ?: "Other"
+    ShelfOrder.Year -> item.year?.takeIf { it.isNotBlank() } ?: "No year"
+    ShelfOrder.Colour -> null
+}
+
+// Start the rainbow at red and send greys to the end, as the web shelf does.
+private fun colourRank(hue: Float?): Float = when {
+    hue == null -> 2000f
+    hue < 0f -> 1000f
+    else -> (hue + 15f) % 360f
+}
+
+private fun shelfCoverUrl(base: String, cover: String?): String? = when {
+    cover.isNullOrBlank() -> null
+    cover.startsWith("http") -> cover
+    else -> base + cover
 }
 
 // Stats: spins and time with the needle down, top records and artists, recent plays.
