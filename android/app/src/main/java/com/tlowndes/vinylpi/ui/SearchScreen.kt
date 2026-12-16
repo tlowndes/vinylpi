@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.google.android.gms.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.tlowndes.vinylpi.net.Api
 import com.tlowndes.vinylpi.net.SearchHit
 import com.tlowndes.vinylpi.ui.theme.Base
