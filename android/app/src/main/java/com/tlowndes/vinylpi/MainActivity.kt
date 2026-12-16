@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,11 +21,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -34,10 +34,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.collectAsState
 import coil.compose.AsyncImage
+import com.tlowndes.vinylpi.net.Api
 import com.tlowndes.vinylpi.net.PiState
 import com.tlowndes.vinylpi.net.SpunRecord
+import com.tlowndes.vinylpi.ui.SearchScreen
 import com.tlowndes.vinylpi.ui.theme.Accent
 import com.tlowndes.vinylpi.ui.theme.Base
 import com.tlowndes.vinylpi.ui.theme.Surface
@@ -45,6 +46,7 @@ import com.tlowndes.vinylpi.ui.theme.TextDim
 import com.tlowndes.vinylpi.ui.theme.TextMute
 import com.tlowndes.vinylpi.ui.theme.TextPrimary
 import com.tlowndes.vinylpi.ui.theme.VinylPiTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -66,15 +68,21 @@ private fun VinylPiApp(vm: MainViewModel) {
     val base by vm.base.collectAsState()
     val state by vm.state.collectAsState()
     val playing by vm.playing.collectAsState()
+    var searching by remember { mutableStateOf(false) }
 
-    if (!connected) {
-        ConnectScreen(message = message, onRetry = { vm.connect() }, onAddress = { vm.setBase(it) })
-    } else {
-        NowPlayingScreen(
+    when {
+        !connected -> ConnectScreen(message = message, onRetry = { vm.connect() }, onAddress = { vm.setBase(it) })
+        searching -> SearchScreen(
+            base = base.orEmpty(),
+            onDone = { searching = false },
+            onBack = { searching = false },
+        )
+        else -> NowPlayingScreen(
             base = base.orEmpty(),
             state = state,
             playing = playing,
             onToggle = { vm.togglePlay() },
+            onFind = { searching = true },
         )
     }
 }
@@ -105,8 +113,18 @@ private fun ConnectScreen(message: String, onRetry: () -> Unit, onAddress: (Stri
 }
 
 @Composable
-private fun NowPlayingScreen(base: String, state: PiState, playing: Boolean, onToggle: () -> Unit) {
+private fun NowPlayingScreen(
+    base: String,
+    state: PiState,
+    playing: Boolean,
+    onToggle: () -> Unit,
+    onFind: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var listening by remember { mutableStateOf(false) }
     val now: SpunRecord? = state.now
+
     Column(modifier = Modifier.fillMaxSize().background(Base).padding(20.dp)) {
         Text("VINYL PI", color = TextDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
@@ -134,8 +152,27 @@ private fun NowPlayingScreen(base: String, state: PiState, playing: Boolean, onT
                 }
             }
         }
-        Button(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
-            Text(if (playing) "Pause" else "Play")
+        if (note.isNotEmpty()) {
+            Text(note, color = TextMute)
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onToggle) { Text(if (playing) "Pause" else "Play") }
+            Button(onClick = onFind) { Text("New record") }
+            Button(
+                onClick = {
+                    listening = true
+                    scope.launch {
+                        note = try {
+                            Api.identify(base)
+                        } catch (e: Exception) {
+                            e.message ?: "Couldn't listen"
+                        }
+                        listening = false
+                    }
+                },
+                enabled = !listening,
+            ) { Text(if (listening) "Listening…" else "What's this?") }
         }
     }
 }
